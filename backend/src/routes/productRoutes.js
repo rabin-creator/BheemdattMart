@@ -1,5 +1,6 @@
 
 import { Router } from "express";
+import mongoose from "mongoose";
 import Product from "../models/Product.js";
 import SellerApplication from "../models/SellerApplication.js";
 import requireAuth from "../middleware/requireAuth.js";
@@ -33,7 +34,7 @@ async function requireSeller(req, res, next) {
   }
 }
 
-// GET all active products (public)
+// GET all active products
 router.get("/", async (req, res) => {
   try {
     const products = await Product.find({ isActive: true })
@@ -46,7 +47,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-// GET products belonging to logged-in seller
+// GET logged-in seller's products
 router.get("/my-products", requireAuth, requireSeller, async (req, res) => {
   try {
     const products = await Product.find({
@@ -88,17 +89,51 @@ router.post("/", requireAuth, requireSeller, async (req, res) => {
       product,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(400).json({ message: error.message });
   }
 });
 
-// UPDATE seller's own product
+// UPDATE only allowed product fields
 router.put("/:id", requireAuth, requireSeller, async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid product ID" });
+    }
+
+    const allowedFields = [
+      "name",
+      "description",
+      "price",
+      "oldPrice",
+      "category",
+      "image",
+      "stock",
+    ];
+
+    const updates = {};
+
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        updates[field] = req.body[field];
+      }
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        message: "No valid product fields provided",
+      });
+    }
+
     const product = await Product.findOneAndUpdate(
-      { _id: req.params.id, seller: req.user.id },
-      req.body,
-      { new: true, runValidators: true }
+      {
+        _id: req.params.id,
+        seller: req.user.id,
+      },
+      { $set: updates },
+      {
+        new: true,
+        runValidators: true,
+      }
     );
 
     if (!product) {
@@ -107,15 +142,22 @@ router.put("/:id", requireAuth, requireSeller, async (req, res) => {
       });
     }
 
-    res.json({ message: "Product updated", product });
+    res.json({
+      message: "Product updated successfully",
+      product,
+    });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(400).json({ message: error.message });
   }
 });
 
-// DELETE seller's own product
+// DELETE only seller's own product
 router.delete("/:id", requireAuth, requireSeller, async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid product ID" });
+    }
+
     const product = await Product.findOneAndDelete({
       _id: req.params.id,
       seller: req.user.id,
@@ -127,7 +169,9 @@ router.delete("/:id", requireAuth, requireSeller, async (req, res) => {
       });
     }
 
-    res.json({ message: "Product deleted successfully" });
+    res.json({
+      message: "Product deleted successfully",
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
