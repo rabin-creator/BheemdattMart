@@ -95,7 +95,9 @@ function App() {
   const [sellerLoading, setSellerLoading] = useState(false);
   const [sellerError, setSellerError] = useState("");
   const [sellerTab, setSellerTab] = useState("overview");
-  const [productForm, setProductForm] = useState({ name: "", category: "Electronics", price: "", oldPrice: "", image: "", shop: "My Shop", stock: "10" });
+  const [editingProductId, setEditingProductId] = useState(null);
+  const [editProductForm, setEditProductForm] = useState({ name: "", description: "", category: "Electronics", price: "", oldPrice: "", image: "", stock: "0" });
+  const [productForm, setProductForm] = useState({ name: "", description: "", category: "Electronics", price: "", oldPrice: "", image: "", shop: "My Shop", stock: "10" });
   const [category, setCategory] = useState("All");
 
   const [cart, setCart] = useState(() => {
@@ -317,7 +319,7 @@ function App() {
         },
         body: JSON.stringify({
           name: productForm.name.trim(),
-          description: productForm.name.trim(),
+          description: productForm.description.trim(),
           category: productForm.category,
           price: Number(productForm.price),
           oldPrice: Number(productForm.oldPrice || productForm.price),
@@ -336,7 +338,7 @@ function App() {
       };
       setSellerProducts((current) => [savedProduct, ...current]);
       setProducts((current) => [savedProduct, ...current.filter((product) => product.id !== savedProduct.id)]);
-      setProductForm({ name: "", category: "Electronics", price: "", oldPrice: "", image: "", shop: "My Shop", stock: "10" });
+      setProductForm({ name: "", description: "", category: "Electronics", price: "", oldPrice: "", image: "", shop: "My Shop", stock: "10" });
       setSellerTab("products");
       alert("Product saved successfully in MongoDB!");
     } catch (error) {
@@ -346,23 +348,92 @@ function App() {
     }
   }
 
-  async function updateProduct(id, field, value) {
-    const currentProduct = sellerProducts.find((product) => product.id === id);
-    if (!currentProduct) return;
-    const updated = { ...currentProduct, [field]: ["price", "oldPrice", "stock"].includes(field) ? Number(value) : value };
-    setSellerProducts((current) => current.map((product) => product.id === id ? updated : product));
-    setProducts((current) => current.map((product) => product.id === id ? updated : product));
+  function startEditProduct(product) {
+    setEditingProductId(product.id);
+    setEditProductForm({
+      name: product.name || "",
+      description: product.description || "",
+      category: product.category || "Other",
+      price: String(product.price ?? ""),
+      oldPrice: String(product.oldPrice ?? product.price ?? ""),
+      image: product.image || "",
+      stock: String(product.stock ?? 0),
+    });
+  }
+
+  function cancelEditProduct() {
+    setEditingProductId(null);
+    setEditProductForm({ name: "", description: "", category: "Electronics", price: "", oldPrice: "", image: "", stock: "0" });
+  }
+
+  async function saveProductEdit(event) {
+    event.preventDefault();
+
+    if (authUser?.role !== "seller") {
+      alert("Only an approved seller can edit products. Please log in again.");
+      return;
+    }
+
+    if (!editingProductId) return;
+
+    const token = localStorage.getItem("bheemdatt-token");
+    if (!token) {
+      alert("Your login session has expired. Please log in again.");
+      return;
+    }
+
+    const updates = {
+      name: editProductForm.name.trim(),
+      description: editProductForm.description.trim(),
+      category: editProductForm.category,
+      price: Number(editProductForm.price),
+      oldPrice: Number(editProductForm.oldPrice || editProductForm.price),
+      image: editProductForm.image.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=700",
+      stock: Number(editProductForm.stock),
+    };
+
+    if (!updates.name || !Number.isFinite(updates.price) || updates.price <= 0 ||
+        !Number.isFinite(updates.oldPrice) || updates.oldPrice < 0 ||
+        !Number.isInteger(updates.stock) || updates.stock < 0) {
+      alert("Please enter a valid product name, price, old price and whole-number stock.");
+      return;
+    }
+
     try {
-      const token = localStorage.getItem("bheemdatt-token");
-      const response = await fetch(`${API_URL}/api/products/${id}`, {
+      setProductLoading(true);
+      const response = await fetch(`${API_URL}/api/products/${editingProductId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ [field]: updated[field] }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(updates),
       });
+
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not update product");
+
+      const serverProduct = data.product || data.updatedProduct || {};
+      const savedProduct = {
+        ...updates,
+        ...serverProduct,
+        id: serverProduct._id || serverProduct.id || editingProductId,
+        shop: serverProduct.shopName || serverProduct.shop || sellerProducts.find((item) => item.id === editingProductId)?.shop || "My Shop",
+      };
+
+      setSellerProducts((current) => current.map((product) =>
+        product.id === editingProductId ? savedProduct : product
+      ));
+      setProducts((current) => current.map((product) =>
+        product.id === editingProductId ? savedProduct : product
+      ));
+
+      cancelEditProduct();
+      alert("Product updated successfully!");
     } catch (error) {
-      alert(error.message);
+      alert(error.message || "Could not update product.");
+    } finally {
+      setProductLoading(false);
     }
   }
 
@@ -608,6 +679,10 @@ function App() {
   function logoutCustomer() {
     setAuthUser(null);
     localStorage.removeItem("bheemdatt-token");
+    setShowSeller(false);
+    setShowAdmin(false);
+    setSellerProducts([]);
+    setEditingProductId(null);
     setShowOrders(false);
     alert("You have been logged out.");
   }
@@ -1018,8 +1093,8 @@ function App() {
     );
   }
 
-  // SELLER DASHBOARD (browser-only demo)
-  if (showSeller) {
+  // SELLER DASHBOARD: only authenticated, approved sellers can open it.
+  if (showSeller && authUser?.role === "seller") {
     const revenue = orders.reduce((sum, order) => sum + Number(order.subtotal || 0), 0);
     const pendingOrders = orders.filter((order) => order.status !== "Delivered").length;
     const totalStock = products.reduce((sum, product) => sum + Number(product.stock ?? 0), 0);
@@ -1055,14 +1130,76 @@ function App() {
             </>}
 
             {sellerTab === "products" && <>
-              <div className="seller-page-heading"><div><p className="eyebrow">YOUR CATALOGUE</p><h1>Manage products</h1><p className="seller-muted">Update price and stock, or remove a listing.</p></div><button className="seller-primary-button" onClick={() => setSellerTab("add")}>＋ Add product</button></div>
-              <div className="seller-product-list">{productLoading ? <p className="seller-empty">Loading your products...</p> : sellerProducts.length === 0 ? <p className="seller-empty">You have not added any products yet.</p> : sellerProducts.map((product) => <article className="seller-product-row" key={product.id}><img src={product.image} alt={product.name}/><div className="seller-product-info"><strong>{product.name}</strong><span>{product.category} · {product.shop}</span><label>Price (Rs.)<input type="number" min="0" value={product.price} onChange={(e) => updateProduct(product.id, "price", e.target.value)}/></label><label>Stock<input type="number" min="0" value={product.stock ?? 0} onChange={(e) => updateProduct(product.id, "stock", e.target.value)}/></label></div><button className="seller-delete-button" onClick={() => deleteProduct(product.id)}>Delete</button></article>)}</div>
-            </>}
+              <div className="seller-page-heading">
+                <div>
+                  <p className="eyebrow">YOUR CATALOGUE</p>
+                  <h1>Manage products</h1>
+                  <p className="seller-muted">Edit product details or remove a listing from your shop.</p>
+                </div>
+                <button className="seller-primary-button" type="button" onClick={() => { cancelEditProduct(); setSellerTab("add"); }}>＋ Add product</button>
+              </div>
 
+              <div className="seller-product-list">
+                {productLoading && sellerProducts.length === 0 ? <p className="seller-empty">Loading your products...</p> : sellerProducts.length === 0 ? <p className="seller-empty">You have not added any products yet.</p> : sellerProducts.map((product) => (
+                  <article className="seller-product-row" key={product.id}>
+                    <img src={product.image} alt={product.name}/>
+                    <div className="seller-product-info">
+                      <strong>{product.name}</strong>
+                      <span>{product.category} · {product.shop}</span>
+                      <span>Price: Rs. {Number(product.price).toLocaleString("en-IN")} · Stock: {product.stock ?? 0}</span>
+                    </div>
+                    <div className="admin-actions">
+                      <button className="seller-primary-button" type="button" onClick={() => startEditProduct(product)}>Edit</button>
+                      <button className="seller-delete-button" type="button" onClick={() => deleteProduct(product.id)}>Delete</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {editingProductId && <section className="seller-panel" style={{ marginTop: "24px" }}>
+                <div className="seller-panel-heading">
+                  <div><p className="eyebrow">PRODUCT DETAILS</p><h2>Edit product</h2></div>
+                </div>
+                <form className="seller-form" onSubmit={saveProductEdit}>
+                  <label>Product name
+                    <input required maxLength="120" value={editProductForm.name} onChange={(e) => setEditProductForm({ ...editProductForm, name: e.target.value })}/>
+                  </label>
+                  <label>Description
+                    <textarea rows="3" maxLength="1000" value={editProductForm.description} onChange={(e) => setEditProductForm({ ...editProductForm, description: e.target.value })} placeholder="Describe your product"/>
+                  </label>
+                  <div className="seller-form-grid">
+                    <label>Category
+                      <select value={editProductForm.category} onChange={(e) => setEditProductForm({ ...editProductForm, category: e.target.value })}>
+                        {categoriesList.map((item) => <option key={item}>{item}</option>)}
+                      </select>
+                    </label>
+                    <label>Selling price (Rs.)
+                      <input type="number" min="1" required value={editProductForm.price} onChange={(e) => setEditProductForm({ ...editProductForm, price: e.target.value })}/>
+                    </label>
+                  </div>
+                  <div className="seller-form-grid">
+                    <label>Old price (Rs.)
+                      <input type="number" min="0" value={editProductForm.oldPrice} onChange={(e) => setEditProductForm({ ...editProductForm, oldPrice: e.target.value })}/>
+                    </label>
+                    <label>Available stock
+                      <input type="number" min="0" step="1" required value={editProductForm.stock} onChange={(e) => setEditProductForm({ ...editProductForm, stock: e.target.value })}/>
+                    </label>
+                  </div>
+                  <label>Image URL
+                    <input type="url" value={editProductForm.image} onChange={(e) => setEditProductForm({ ...editProductForm, image: e.target.value })} placeholder="https://..."/>
+                  </label>
+                  <div className="admin-actions">
+                    <button className="seller-primary-button" type="submit" disabled={productLoading}>{productLoading ? "Saving..." : "Save changes"}</button>
+                    <button className="seller-back-button" type="button" onClick={cancelEditProduct}>Cancel</button>
+                  </div>
+                </form>
+              </section>}
+            </>}
             {sellerTab === "add" && <>
               <p className="eyebrow">GROW YOUR CATALOGUE</p><h1>Add a product</h1><p className="seller-muted">Fill in the details to list a product in the marketplace.</p>
               <form className="seller-form" onSubmit={handleProductSubmit}>
                 <label>Product name<input required value={productForm.name} onChange={(e) => setProductForm({ ...productForm, name: e.target.value })} placeholder="e.g. Bluetooth speaker"/></label>
+                <label>Description<textarea rows="3" maxLength="1000" value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} placeholder="Describe your product"/></label>
                 <div className="seller-form-grid"><label>Category<select value={productForm.category} onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}>{categoriesList.map((item) => <option key={item}>{item}</option>)}</select></label><label>Shop name<input required value={productForm.shop} onChange={(e) => setProductForm({ ...productForm, shop: e.target.value })}/></label></div>
                 <div className="seller-form-grid"><label>Selling price (Rs.)<input type="number" min="1" required value={productForm.price} onChange={(e) => setProductForm({ ...productForm, price: e.target.value })} placeholder="1500"/></label><label>Old price (Rs.)<input type="number" min="0" value={productForm.oldPrice} onChange={(e) => setProductForm({ ...productForm, oldPrice: e.target.value })} placeholder="Optional"/></label></div>
                 <div className="seller-form-grid"><label>Available stock<input type="number" min="0" required value={productForm.stock} onChange={(e) => setProductForm({ ...productForm, stock: e.target.value })}/></label><label>Image URL<input type="url" value={productForm.image} onChange={(e) => setProductForm({ ...productForm, image: e.target.value })} placeholder="https://..."/></label></div>
@@ -1284,9 +1421,9 @@ function App() {
           <button className="nav-orders-button" type="button" onClick={() => setShowRegister(true)}>
             Register your shop
           </button>
-          <button className="nav-orders-button" type="button" onClick={() => { setShowSeller(true); setSellerTab("overview"); }}>
+          {authUser?.role === "seller" && <button className="nav-orders-button" type="button" onClick={() => { setShowSeller(true); setSellerTab("overview"); }}>
             Seller dashboard
-          </button>
+          </button>}
           {authUser?.role === "admin" && <button className="nav-orders-button" type="button" onClick={() => { setShowAdmin(true); setAdminTab("overview"); }}>
             Admin dashboard
           </button>}
