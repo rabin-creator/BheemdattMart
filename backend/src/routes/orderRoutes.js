@@ -14,7 +14,6 @@ const allowedStatuses = [
   "Processing",
   "Shipped",
   "Delivered",
-  "Cancelled",
 ];
 
 // Check approved seller
@@ -51,6 +50,7 @@ function ensureSellerFulfillments(order) {
     seller: sellerId,
     status: order.status || "Pending",
     updatedAt: new Date(),
+    stockRestored: false,
   }));
 }
 
@@ -79,7 +79,7 @@ function updateOverallStatus(order) {
   }
 }
 
-// PLACE ORDER
+// CUSTOMER: PLACE ORDER
 router.post("/", requireAuth, async (req, res) => {
   const reservedProducts = [];
 
@@ -215,6 +215,92 @@ router.get("/my-orders", requireAuth, async (req, res) => {
   }
 });
 
+// CUSTOMER: CANCEL AN ELIGIBLE ORDER AND RESTORE STOCK
+router.patch("/:id/cancel", requireAuth, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: "Invalid order ID" });
+  }
+
+  const session = await mongoose.startSession();
+
+  try {
+    let cancelledOrder;
+
+    await session.withTransaction(async () => {
+      const order = await Order.findOne({
+        _id: req.params.id,
+        customer: req.user.id,
+      }).session(session);
+
+      if (!order) {
+        const error = new Error("Order not found.");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      ensureSellerFulfillments(order);
+
+      const cancellableStatuses = ["Pending", "Confirmed"];
+
+      const canCancel = order.sellerFulfillments.every(
+        (fulfillment) =>
+          cancellableStatuses.includes(fulfillment.status)
+      );
+
+      if (!canCancel || order.status === "Cancelled") {
+        const error = new Error(
+          "This order can no longer be cancelled. Orders can only be cancelled before processing or shipping."
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      for (const fulfillment of order.sellerFulfillments) {
+        if (fulfillment.stockRestored) continue;
+
+        const sellerItems = order.items.filter(
+          (item) =>
+            String(item.seller) === String(fulfillment.seller)
+        );
+
+        for (const item of sellerItems) {
+          const result = await Product.updateOne(
+            { _id: item.product },
+            { $inc: { stock: item.quantity } },
+            { session }
+          );
+
+          if (result.matchedCount !== 1) {
+            throw new Error(
+              `Could not restore stock for product ${item.name}.`
+            );
+          }
+        }
+
+        fulfillment.stockRestored = true;
+        fulfillment.status = "Cancelled";
+        fulfillment.updatedAt = new Date();
+      }
+
+      order.status = "Cancelled";
+      await order.save({ session });
+
+      cancelledOrder = order;
+    });
+
+    return res.json({
+      message: "Order cancelled successfully. Product stock has been restored.",
+      order: cancelledOrder,
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({
+      message: error.message || "Could not cancel this order.",
+    });
+  } finally {
+    await session.endSession();
+  }
+});
+
 // SELLER: GET ONLY THEIR OWN PRODUCTS AND FULFILLMENT STATUS
 router.get("/seller", requireAuth, requireSeller, async (req, res) => {
   try {
@@ -233,14 +319,12 @@ router.get("/seller", requireAuth, requireSeller, async (req, res) => {
 
       if (!fulfillment) continue;
 
-      // Save newly created fulfillment records for older orders.
       if (order.isModified("sellerFulfillments")) {
         await order.save();
       }
 
       const sellerOrder = order.toObject();
 
-      // Hide other sellers' products from this seller.
       sellerOrder.items = sellerOrder.items.filter(
         (item) => String(item.seller) === String(req.user.id)
       );
@@ -250,7 +334,6 @@ router.get("/seller", requireAuth, requireSeller, async (req, res) => {
           (item) => String(item.seller) === String(req.user.id)
         );
 
-      // The seller dashboard sees its own fulfillment status.
       sellerOrder.status = fulfillment.status;
 
       sellerOrders.push(sellerOrder);
@@ -277,13 +360,15 @@ router.get("/admin", requireAuth, async (req, res) => {
   }
 });
 
-// UPDATE ORDER STATUS
+// UPDATE ORDER STATUS (ADMIN OR SELLER)
 router.patch("/:id/status", requireAuth, async (req, res) => {
   try {
     const { status } = req.body;
 
     if (!allowedStatuses.includes(status)) {
-      return res.status(400).json({ message: "Invalid order status" });
+      return res.status(400).json({
+        message: "Invalid order status. Cancellation must use the customer cancellation route.",
+      });
     }
 
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -296,10 +381,15 @@ router.patch("/:id/status", requireAuth, async (req, res) => {
       return res.status(404).json({ message: "Order not found" });
     }
 
+    if (order.status === "Cancelled") {
+      return res.status(400).json({
+        message: "A cancelled order cannot be reopened.",
+      });
+    }
+
     if (req.user.role === "admin") {
       ensureSellerFulfillments(order);
 
-      // Admin can update the entire order and all seller fulfillments.
       order.status = status;
 
       order.sellerFulfillments.forEach((fulfillment) => {
@@ -349,18 +439,20 @@ router.patch("/:id/status", requireAuth, async (req, res) => {
         });
       }
 
-      // Update only this seller's fulfillment.
+      if (fulfillment.status === "Cancelled") {
+        return res.status(400).json({
+          message: "A cancelled seller order cannot be reopened.",
+        });
+      }
+
       fulfillment.status = status;
       fulfillment.updatedAt = new Date();
 
-      // Recalculate the overall status seen by the customer.
       updateOverallStatus(order);
 
       await order.save();
 
       const responseOrder = order.toObject();
-
-      // Return this seller's status to the seller dashboard.
       responseOrder.status = fulfillment.status;
 
       return res.json({

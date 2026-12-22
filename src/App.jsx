@@ -105,6 +105,7 @@ function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [orderLoading, setOrderLoading] = useState(false);
   const [orderHistoryLoading, setOrderHistoryLoading] = useState(false);
+  const [cancellingOrderId, setCancellingOrderId] = useState(null);
   const [authForm, setAuthForm] = useState({ name: "", phone: "", password: "" });
   const [showAdmin, setShowAdmin] = useState(false);
   const [sellerForm, setSellerForm] = useState({ owner: "", shop: "", phone: "", area: "Bhimdatta", description: "" });
@@ -696,7 +697,54 @@ useEffect(() => {
       setCategoriesList((current) => current.filter((item) => item !== name));
     }
   }
+async function cancelCustomerOrder(orderId) {
+  const confirmed = window.confirm(
+    "Are you sure you want to cancel this order? The product stock will be restored."
+  );
 
+  if (!confirmed) return;
+
+  const token = localStorage.getItem("bheemdatt-token");
+
+  if (!token) {
+    alert("Your session has expired. Please log in again.");
+    return;
+  }
+
+  try {
+    setCancellingOrderId(orderId);
+
+    const response = await fetch(
+      `${API_URL}/api/orders/${orderId}/cancel`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Could not cancel order.");
+    }
+
+    setOrders((current) =>
+      current.map((order) =>
+        order.orderId === orderId
+          ? { ...order, status: "Cancelled" }
+          : order
+      )
+    );
+
+    alert("Your order has been cancelled successfully!");
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    setCancellingOrderId(null);
+  }
+}
   async function updateAdminOrderStatus(orderId, status) {
     const token = localStorage.getItem("bheemdatt-token");
     try {
@@ -1155,11 +1203,30 @@ async function placeOrder(event) {
                       </div>
                     ))}
                   </div>
+<div className="saved-order-footer">
+  <span>
+    {order.customer.deliveryMethod === "delivery"
+      ? "Home delivery"
+      : "Shop pickup"}
+  </span>
 
-                  <div className="saved-order-footer">
-                    <span>{order.customer.deliveryMethod === "delivery" ? "Home delivery" : "Shop pickup"}</span>
-                    <strong>Total: Rs. {order.subtotal.toLocaleString("en-IN")}</strong>
-                  </div>
+  <strong>
+    Total: Rs. {order.subtotal.toLocaleString("en-IN")}
+  </strong>
+</div>
+
+{["Pending", "Confirmed"].includes(order.status) && (
+  <button
+    className="seller-back-button"
+    type="button"
+    disabled={cancellingOrderId === order.orderId}
+    onClick={() => cancelCustomerOrder(order.orderId)}
+  >
+    {cancellingOrderId === order.orderId
+      ? "Cancelling..."
+      : "Cancel Order"}
+  </button>
+)}
                 </article>
               ))}
             </div>
@@ -1726,12 +1793,13 @@ async function placeOrder(event) {
                     </div>
 
                     <button
-                      className="add-button"
-                      onClick={() => addToCart(product)}
-                      disabled={cart.length === 0 || orderLoading}
-                    >
-                      {Number(product.stock ?? 0) > 0 ? "+ Add" : "Sold out"}
-                    </button>
+  className="add-button"
+  type="button"
+  onClick={() => addToCart(product)}
+  disabled={Number(product.stock ?? 0) <= 0 || orderLoading}
+>
+  {Number(product.stock ?? 0) > 0 ? "+ Add" : "Sold out"}
+</button>
                   </div>
                 </div>
               </article>

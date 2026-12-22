@@ -59,8 +59,16 @@ const sellerFulfillmentSchema = new mongoose.Schema(
       default: "Pending",
     },
     updatedAt: {
-      type: Date,
-      default: Date.now,
+  type: Date,
+  default: Date.now,
+},
+stockRestored: {
+  type: Boolean,
+  default: false,
+},
+    stockRestored: {
+      type: Boolean,
+      default: false,
     },
   },
   { _id: false }
@@ -139,6 +147,7 @@ orderSchema.pre("validate", function () {
       seller: sellerId,
       status: this.status || "Pending",
       updatedAt: new Date(),
+      stockRestored: false,
     }));
   }
 });
