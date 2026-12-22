@@ -80,6 +80,7 @@ function App() {
   const [authMode, setAuthMode] = useState("signup");
   const [authUser, setAuthUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const [orderLoading, setOrderLoading] = useState(false);
   const [authForm, setAuthForm] = useState({ name: "", phone: "", password: "" });
   const [showAdmin, setShowAdmin] = useState(false);
   const [sellerForm, setSellerForm] = useState({ owner: "", shop: "", phone: "", area: "Bhimdatta", description: "" });
@@ -712,61 +713,135 @@ function App() {
   }
 
   // Place order
-  function placeOrder(event) {
-    event.preventDefault();
+ 
+async function placeOrder(event) {
+  event.preventDefault();
 
-    if (cart.length === 0) {
-      alert("Your cart is empty.");
-      return;
-    }
+  if (!authUser) {
+    alert("Please log in before placing an order.");
+    return;
+  }
 
-    // Recheck stock at checkout so old carts cannot purchase unavailable quantities.
-    const stockProblem = cart.find((item) => {
-      const latest = products.find((product) => product.id === item.id);
-      return !latest || Number(latest.stock ?? 0) < item.quantity;
+  if (cart.length === 0) {
+    alert("Your cart is empty.");
+    return;
+  }
+
+  // Only real MongoDB products can be ordered.
+  const invalidItem = cart.find(
+    (item) => !/^[0-9a-fA-F]{24}$/.test(String(item.id))
+  );
+
+  if (invalidItem) {
+    alert(`${invalidItem.name} is a demo product. Please order a real marketplace product.`);
+    return;
+  }
+
+  if (
+    customer.deliveryMethod === "delivery" &&
+    (!customer.area.trim() || !customer.address.trim())
+  ) {
+    alert("Please enter your delivery area and full address.");
+    return;
+  }
+
+  const token = localStorage.getItem("bheemdatt-token");
+
+  if (!token) {
+    alert("Your session has expired. Please log in again.");
+    return;
+  }
+
+  try {
+    setOrderLoading(true);
+
+    const address =
+      customer.deliveryMethod === "pickup"
+        ? `Shop pickup - ${customer.area || "Bhimdatta"}`
+        : `${customer.area}, ${customer.address}`.trim();
+
+    const response = await fetch(`${API_URL}/api/orders`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        customerName: customer.name.trim(),
+        phone: customer.phone.trim(),
+        address,
+        paymentMethod: "COD",
+        deliveryMethod:
+          customer.deliveryMethod === "pickup" ? "Pickup" : "Delivery",
+        items: cart.map((item) => ({
+          product: item.id,
+          quantity: item.quantity,
+        })),
+      }),
     });
-    if (stockProblem) {
-      alert(`${stockProblem.name} does not have enough stock. Please update your cart.`);
-      return;
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Could not place your order.");
     }
 
+    const saved = data.order;
+
+    // Convert the database order into the format used by the confirmation page.
     const order = {
-      orderId: "BM" + Date.now().toString().slice(-8),
-      customer: { ...customer },
-      items: cart.map((item) => ({ ...item })),
-      subtotal,
-      status: "Confirmed",
-      createdAt: new Date().toISOString(),
+      orderId: saved._id,
+      customer: {
+        name: saved.customerName,
+        phone: saved.phone,
+        address: saved.address,
+        area: customer.area,
+        deliveryMethod:
+          saved.deliveryMethod === "Pickup" ? "pickup" : "delivery",
+      },
+      items: saved.items.map((item) => ({
+        id: String(item.product),
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity,
+        image: item.image,
+      })),
+      subtotal: saved.totalAmount,
+      status: saved.status,
+      createdAt: saved.createdAt,
     };
 
-    // Reduce inventory immediately after a successful order.
-    setProducts((current) => current.map((product) => {
-      const orderedItem = cart.find((item) => item.id === product.id);
-      return orderedItem
-        ? { ...product, stock: Math.max(0, Number(product.stock ?? 0) - orderedItem.quantity) }
-        : product;
-    }));
+    setOrders((current) => [order, ...current]);
 
-    // Save order in browser storage
-    try {
-      const previousOrders = JSON.parse(
-        localStorage.getItem("bheemdatt-orders") || "[]"
-      );
+    // Refresh local stock display after the server reserves inventory.
+    setProducts((current) =>
+      current.map((product) => {
+        const orderedItem = cart.find(
+          (item) => String(item.id) === String(product.id)
+        );
 
-      const updatedOrders = [order, ...previousOrders];
-      localStorage.setItem("bheemdatt-orders", JSON.stringify(updatedOrders));
-      setOrders(updatedOrders);
-    } catch (error) {
-      console.error("Could not save order:", error);
-    }
+        return orderedItem
+          ? {
+              ...product,
+              stock: Math.max(
+                0,
+                Number(product.stock ?? 0) - orderedItem.quantity
+              ),
+            }
+          : product;
+      })
+    );
 
-    // Clear cart after placing order
     setCart([]);
-
-    // Show confirmation
     setConfirmedOrder(order);
     setCheckoutOpen(false);
+  } catch (error) {
+    alert(error.message || "Could not place your order.");
+  } finally {
+    setOrderLoading(false);
   }
+}
+
 
   // CUSTOMER ACCOUNT PAGE
   if (showAuth) {
@@ -1387,7 +1462,7 @@ function App() {
                   type="submit"
                   disabled={cart.length === 0}
                 >
-                  Place order
+                  {orderLoading ? "Placing order..." : "Place order"}
                 </button>
               </aside>
             </div>
@@ -1550,7 +1625,7 @@ function App() {
                     <button
                       className="add-button"
                       onClick={() => addToCart(product)}
-                      disabled={Number(product.stock ?? 0) <= 0}
+                      disabled={cart.length === 0 || orderLoading}
                     >
                       {Number(product.stock ?? 0) > 0 ? "+ Add" : "Sold out"}
                     </button>
