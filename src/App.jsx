@@ -54,10 +54,10 @@ const initialProducts = [
 const initialCategories = ["Electronics", "Fashion", "Home", "Grocery", "Other"];
 
 const orderStatuses = [
+  "Pending",
   "Confirmed",
   "Processing",
-  "Ready for delivery",
-  "Out for delivery",
+  "Shipped",
   "Delivered",
 ];
 
@@ -81,6 +81,7 @@ function App() {
   const [authUser, setAuthUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [orderLoading, setOrderLoading] = useState(false);
+  const [orderHistoryLoading, setOrderHistoryLoading] = useState(false);
   const [authForm, setAuthForm] = useState({ name: "", phone: "", password: "" });
   const [showAdmin, setShowAdmin] = useState(false);
   const [sellerForm, setSellerForm] = useState({ owner: "", shop: "", phone: "", area: "Bhimdatta", description: "" });
@@ -173,6 +174,65 @@ function App() {
     }
     loadPublicProducts();
   }, []);
+
+// Load the logged-in customer's orders from MongoDB.
+useEffect(() => {
+  if (!showOrders || !authUser) return;
+
+  async function loadMyOrders() {
+    const token = localStorage.getItem("bheemdatt-token");
+
+    if (!token) {
+      alert("Please log in again to view your orders.");
+      return;
+    }
+
+    try {
+      setOrderHistoryLoading(true);
+
+      const response = await fetch(`${API_URL}/api/orders/my-orders`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not load your orders.");
+      }
+
+      const savedOrders = (data.orders || []).map((order) => ({
+        orderId: order._id,
+        customer: {
+          name: order.customerName,
+          phone: order.phone,
+          address: order.address,
+          deliveryMethod:
+            order.deliveryMethod === "Pickup" ? "pickup" : "delivery",
+        },
+        items: order.items.map((item) => ({
+          id: String(item.product),
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+          image: item.image,
+        })),
+        subtotal: order.totalAmount,
+        status: order.status,
+        createdAt: order.createdAt,
+      }));
+
+      setOrders(savedOrders);
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setOrderHistoryLoading(false);
+    }
+  }
+
+  loadMyOrders();
+}, [showOrders, authUser]);
 
   // Load only this approved seller's products when the Seller Dashboard opens.
   useEffect(() => {
@@ -284,21 +344,7 @@ function App() {
     setCart((current) => current.filter((item) => item.id !== id));
   }
 
-  // Demo tracking: move an order to its next status and save the change
-  function advanceOrderStatus(orderId) {
-    setOrders((currentOrders) => {
-      const updatedOrders = currentOrders.map((order) => {
-        if (order.orderId !== orderId) return order;
-
-        const currentIndex = orderStatuses.indexOf(order.status);
-        const nextStatus = orderStatuses[Math.min(currentIndex + 1, orderStatuses.length - 1)];
-        return { ...order, status: nextStatus };
-      });
-
-      localStorage.setItem("bheemdatt-orders", JSON.stringify(updatedOrders));
-      return updatedOrders;
-    });
-  }
+  
 
   // Seller dashboard: add a product to MongoDB
   async function handleProductSubmit(event) {
@@ -984,7 +1030,7 @@ async function placeOrder(event) {
           <h1>My orders</h1>
           <p className="orders-intro">Orders for {authUser?.name || "your account"}.</p>
 
-          {orders.filter((order) => order.customer?.phone === authUser?.phone).length === 0 ? (
+          {orders.length === 0 ? (
             <div className="orders-empty">
               <h2>You haven't placed any orders yet.</h2>
               <p>Your future purchases will appear here.</p>
@@ -1031,18 +1077,6 @@ async function placeOrder(event) {
                         );
                       })}
                     </div>
-                    {orderStatuses.indexOf(order.status) < orderStatuses.length - 1 && (
-                      <button
-                        className="tracking-demo-button"
-                        type="button"
-                        onClick={() => advanceOrderStatus(order.orderId)}
-                      >
-                        Demo: advance order status →
-                      </button>
-                    )}
-                    <p className="tracking-demo-note">
-                      Demo control only. Later, the seller will update this status.
-                    </p>
                   </div>
 
                   <div className="saved-order-items">
