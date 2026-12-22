@@ -1103,16 +1103,16 @@ function App() {
       <div className="app seller-page">
         <header className="seller-topbar">
           <a href="#seller" className="logo">BHEEMDATT<span>MART.</span></a>
-          <div><span className="seller-mode-label">SELLER PANEL</span><button className="seller-back-button" onClick={() => setShowSeller(false)}>← Back to marketplace</button></div>
+          <div><span className="seller-mode-label">SELLER PANEL</span><button className="seller-back-button" onClick={() => { cancelEditProduct(); setShowSeller(false); }}>← Back to marketplace</button></div>
         </header>
         <div className="seller-layout">
           <aside className="seller-sidebar">
             <p className="eyebrow">MY SHOP</p>
             <h2>Seller dashboard</h2>
-            <button className={sellerTab === "overview" ? "seller-nav active" : "seller-nav"} onClick={() => setSellerTab("overview")}>Overview</button>
-            <button className={sellerTab === "products" ? "seller-nav active" : "seller-nav"} onClick={() => setSellerTab("products")}>Products ({sellerProducts.length})</button>
-            <button className={sellerTab === "add" ? "seller-nav active" : "seller-nav"} onClick={() => setSellerTab("add")}>＋ Add product</button>
-            <button className={sellerTab === "orders" ? "seller-nav active" : "seller-nav"} onClick={() => setSellerTab("orders")}>Orders ({orders.length})</button>
+            <button className={sellerTab === "overview" ? "seller-nav active" : "seller-nav"} onClick={() => { cancelEditProduct(); setSellerTab("overview"); }}>Overview</button>
+            <button className={sellerTab === "products" ? "seller-nav active" : "seller-nav"} onClick={() => { cancelEditProduct(); setSellerTab("products"); }}>Products ({sellerProducts.length})</button>
+            <button className={sellerTab === "add" ? "seller-nav active" : "seller-nav"} onClick={() => { cancelEditProduct(); setSellerTab("add"); }}>＋ Add product</button>
+            <button className={sellerTab === "orders" ? "seller-nav active" : "seller-nav"} onClick={() => { cancelEditProduct(); setSellerTab("orders"); }}>Orders ({orders.length})</button>
           </aside>
           <main className="seller-main">
             {sellerTab === "overview" && <>
@@ -1156,7 +1156,7 @@ function App() {
                 ))}
               </div>
 
-              {editingProductId && <section className="seller-panel" style={{ marginTop: "24px" }}>
+              {editingProductId !== null && <section className="seller-panel" style={{ marginTop: "24px" }}>
                 <div className="seller-panel-heading">
                   <div><p className="eyebrow">PRODUCT DETAILS</p><h2>Edit product</h2></div>
                 </div>
@@ -1421,7 +1421,7 @@ function App() {
           <button className="nav-orders-button" type="button" onClick={() => setShowRegister(true)}>
             Register your shop
           </button>
-          {authUser?.role === "seller" && <button className="nav-orders-button" type="button" onClick={() => { setShowSeller(true); setSellerTab("overview"); }}>
+          {authUser?.role === "seller" && <button className="nav-orders-button" type="button" onClick={() => { cancelEditProduct(); setShowSeller(true); setSellerTab("overview"); }}>
             Seller dashboard
           </button>}
           {authUser?.role === "admin" && <button className="nav-orders-button" type="button" onClick={() => { setShowAdmin(true); setAdminTab("overview"); }}>
