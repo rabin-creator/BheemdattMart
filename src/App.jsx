@@ -61,6 +61,29 @@ const orderStatuses = [
   "Delivered",
 ];
 
+function mapApiOrder(order) {
+  return {
+    orderId: order._id,
+    customer: {
+      name: order.customerName,
+      phone: order.phone,
+      address: order.address,
+      area: "Bhimdatta",
+      deliveryMethod: order.deliveryMethod === "Pickup" ? "pickup" : "delivery",
+    },
+    items: (order.items || []).map((item) => ({
+      id: String(item.product?._id || item.product || ""),
+      name: item.name,
+      price: item.price,
+      quantity: item.quantity,
+      image: item.image,
+    })),
+    subtotal: order.totalAmount,
+    status: order.status,
+    createdAt: order.createdAt,
+  };
+}
+
 function App() {
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState(() => {
@@ -175,64 +198,67 @@ function App() {
     loadPublicProducts();
   }, []);
 
-// Load the logged-in customer's orders from MongoDB.
+// Load the logged-in customer's orders from MongoDB and refresh while My Orders is open.
 useEffect(() => {
   if (!showOrders || !authUser) return;
 
+  let cancelled = false;
+
   async function loadMyOrders() {
     const token = localStorage.getItem("bheemdatt-token");
-
-    if (!token) {
-      alert("Please log in again to view your orders.");
-      return;
-    }
+    if (!token) return;
 
     try {
       setOrderHistoryLoading(true);
-
       const response = await fetch(`${API_URL}/api/orders/my-orders`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
       });
-
       const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Could not load your orders.");
-      }
-
-      const savedOrders = (data.orders || []).map((order) => ({
-        orderId: order._id,
-        customer: {
-          name: order.customerName,
-          phone: order.phone,
-          address: order.address,
-          deliveryMethod:
-            order.deliveryMethod === "Pickup" ? "pickup" : "delivery",
-        },
-        items: order.items.map((item) => ({
-          id: String(item.product),
-          name: item.name,
-          price: item.price,
-          quantity: item.quantity,
-          image: item.image,
-        })),
-        subtotal: order.totalAmount,
-        status: order.status,
-        createdAt: order.createdAt,
-      }));
-
-      setOrders(savedOrders);
+      if (!response.ok) throw new Error(data.message || "Could not load your orders.");
+      if (!cancelled) setOrders((data.orders || []).map(mapApiOrder));
     } catch (error) {
-      alert(error.message);
+      if (!cancelled) console.error("Could not refresh customer orders:", error.message);
     } finally {
-      setOrderHistoryLoading(false);
+      if (!cancelled) setOrderHistoryLoading(false);
     }
   }
 
   loadMyOrders();
+  const refreshId = window.setInterval(loadMyOrders, 8000);
+
+  return () => {
+    cancelled = true;
+    window.clearInterval(refreshId);
+  };
 }, [showOrders, authUser]);
+
+// Load real orders for the approved seller whenever the Orders tab is opened.
+useEffect(() => {
+  if (!showSeller || authUser?.role !== "seller" || sellerTab !== "orders") return;
+
+  let cancelled = false;
+  async function loadSellerOrders() {
+    const token = localStorage.getItem("bheemdatt-token");
+    if (!token) return;
+
+    try {
+      setOrderHistoryLoading(true);
+      const response = await fetch(`${API_URL}/api/orders/seller`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not load seller orders.");
+      if (!cancelled) setOrders((data.orders || []).map(mapApiOrder));
+    } catch (error) {
+      if (!cancelled) alert(error.message || "Could not load seller orders.");
+    } finally {
+      if (!cancelled) setOrderHistoryLoading(false);
+    }
+  }
+
+  loadSellerOrders();
+  return () => { cancelled = true; };
+}, [showSeller, sellerTab, authUser]);
 
   // Load only this approved seller's products when the Seller Dashboard opens.
   useEffect(() => {
@@ -597,12 +623,40 @@ useEffect(() => {
   }
 
 
-  function updateSellerOrderStatus(orderId, status) {
-    setOrders((current) => {
-      const updated = current.map((order) => order.orderId === orderId ? { ...order, status } : order);
-      localStorage.setItem("bheemdatt-orders", JSON.stringify(updated));
-      return updated;
-    });
+  async function updateSellerOrderStatus(orderId, status) {
+    const token = localStorage.getItem("bheemdatt-token");
+    if (!token) {
+      alert("Please log in again.");
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_URL}/api/orders/${orderId}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not update order status.");
+
+      setOrders((current) => current.map((order) =>
+        order.orderId === orderId ? { ...order, status: data.order.status } : order
+      ));
+    } catch (error) {
+      alert(error.message || "Could not update order status.");
+      // Restore the authoritative status from MongoDB after a failed update.
+      const tokenNow = localStorage.getItem("bheemdatt-token");
+      if (tokenNow) {
+        const response = await fetch(`${API_URL}/api/orders/seller`, {
+          headers: { Authorization: `Bearer ${tokenNow}` },
+        });
+        const data = await response.json();
+        if (response.ok) setOrders((data.orders || []).map(mapApiOrder));
+      }
+    }
   }
 
 
@@ -643,12 +697,25 @@ useEffect(() => {
     }
   }
 
-  function updateAdminOrderStatus(orderId, status) {
-    setOrders((current) => {
-      const updated = current.map((order) => order.orderId === orderId ? { ...order, status } : order);
-      localStorage.setItem("bheemdatt-orders", JSON.stringify(updated));
-      return updated;
-    });
+  async function updateAdminOrderStatus(orderId, status) {
+    const token = localStorage.getItem("bheemdatt-token");
+    try {
+      const response = await fetch(`${API_URL}/api/orders/${orderId}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not update order status.");
+      setOrders((current) => current.map((order) =>
+        order.orderId === orderId ? { ...order, status: data.order.status } : order
+      ));
+    } catch (error) {
+      alert(error.message || "Could not update order status.");
+    }
   }
 
   // Restore the authenticated customer from the backend when the app opens.
@@ -1028,6 +1095,7 @@ async function placeOrder(event) {
 
           <p className="eyebrow">YOUR PURCHASE HISTORY</p>
           <h1>My orders</h1>
+          {orderHistoryLoading && <p>Refreshing orders...</p>}
           <p className="orders-intro">Orders for {authUser?.name || "your account"}.</p>
 
           {orders.length === 0 ? (
@@ -1044,7 +1112,7 @@ async function placeOrder(event) {
             </div>
           ) : (
             <div className="orders-list">
-              {orders.filter((order) => order.customer?.phone === authUser?.phone).map((order) => (
+              {orders.map((order) => (
                 <article className="saved-order-card" key={order.orderId}>
                   <div className="saved-order-heading">
                     <div>
@@ -1318,6 +1386,7 @@ async function placeOrder(event) {
 
             {sellerTab === "orders" && <>
               <p className="eyebrow">CUSTOMER PURCHASES</p><h1>Manage orders</h1><p className="seller-muted">Update order status. Customers will see the same status in My Orders.</p>
+              {orderHistoryLoading && <p>Loading orders...</p>}
               {orders.length === 0 ? <section className="seller-panel seller-empty">No customer orders yet.</section> : <div className="seller-order-list">{orders.map((order) => <article className="seller-order-card" key={order.orderId}><div className="seller-order-card-head"><div><span>ORDER ID</span><strong>{order.orderId}</strong></div><strong>Rs. {Number(order.subtotal).toLocaleString("en-IN")}</strong></div><p><strong>{order.customer?.name || "Customer"}</strong> · {order.customer?.phone || "No phone"}</p><p className="seller-muted">{order.customer?.deliveryMethod === "pickup" ? "Shop pickup" : "Home delivery"} · {order.customer?.area || "Bhimdatta"}</p><div className="seller-order-items">{(order.items || []).map((item) => <span key={`${order.orderId}-${item.id}`}>{item.name} × {item.quantity}</span>)}</div><label className="seller-status-control">Update status<select value={order.status} onChange={(e) => updateSellerOrderStatus(order.orderId, e.target.value)}>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></label></article>)}</div>}
             </>}
           </main>
