@@ -39,6 +39,33 @@ const orderItemSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const sellerFulfillmentSchema = new mongoose.Schema(
+  {
+    seller: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    status: {
+      type: String,
+      enum: [
+        "Pending",
+        "Confirmed",
+        "Processing",
+        "Shipped",
+        "Delivered",
+        "Cancelled",
+      ],
+      default: "Pending",
+    },
+    updatedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: false }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     customer: {
@@ -65,6 +92,10 @@ const orderSchema = new mongoose.Schema(
         validator: (items) => items.length > 0,
         message: "An order must contain at least one product",
       },
+    },
+    sellerFulfillments: {
+      type: [sellerFulfillmentSchema],
+      default: [],
     },
     totalAmount: {
       type: Number,
@@ -96,5 +127,20 @@ const orderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Create one independent fulfillment record for each seller.
+orderSchema.pre("validate", function () {
+  if (!this.sellerFulfillments?.length && this.items?.length) {
+    const sellerIds = [
+      ...new Set(this.items.map((item) => String(item.seller))),
+    ];
+
+    this.sellerFulfillments = sellerIds.map((sellerId) => ({
+      seller: sellerId,
+      status: this.status || "Pending",
+      updatedAt: new Date(),
+    }));
+  }
+});
 
 export default mongoose.model("Order", orderSchema);

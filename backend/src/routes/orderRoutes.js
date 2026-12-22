@@ -8,6 +8,15 @@ import requireAuth from "../middleware/requireAuth.js";
 
 const router = Router();
 
+const allowedStatuses = [
+  "Pending",
+  "Confirmed",
+  "Processing",
+  "Shipped",
+  "Delivered",
+  "Cancelled",
+];
+
 // Check approved seller
 async function requireSeller(req, res, next) {
   try {
@@ -27,6 +36,46 @@ async function requireSeller(req, res, next) {
     next();
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+}
+
+// Create missing seller fulfillment records for older orders.
+function ensureSellerFulfillments(order) {
+  if (order.sellerFulfillments?.length) return;
+
+  const sellerIds = [
+    ...new Set(order.items.map((item) => String(item.seller))),
+  ];
+
+  order.sellerFulfillments = sellerIds.map((sellerId) => ({
+    seller: sellerId,
+    status: order.status || "Pending",
+    updatedAt: new Date(),
+  }));
+}
+
+// Calculate the overall customer-facing order status.
+function updateOverallStatus(order) {
+  const statuses = order.sellerFulfillments.map(
+    (fulfillment) => fulfillment.status
+  );
+
+  if (!statuses.length) return;
+
+  if (statuses.every((status) => status === "Cancelled")) {
+    order.status = "Cancelled";
+  } else if (statuses.every((status) => status === "Delivered")) {
+    order.status = "Delivered";
+  } else if (
+    statuses.some((status) => ["Shipped", "Delivered"].includes(status))
+  ) {
+    order.status = "Shipped";
+  } else if (statuses.some((status) => status === "Processing")) {
+    order.status = "Processing";
+  } else if (statuses.some((status) => status === "Confirmed")) {
+    order.status = "Confirmed";
+  } else {
+    order.status = "Pending";
   }
 }
 
@@ -68,7 +117,6 @@ router.post("/", requireAuth, async (req, res) => {
       });
     }
 
-    // Combine duplicate products
     const quantities = new Map();
 
     for (const item of items) {
@@ -99,9 +147,7 @@ router.post("/", requireAuth, async (req, res) => {
           isActive: true,
           stock: { $gte: quantity },
         },
-        {
-          $inc: { stock: -quantity },
-        },
+        { $inc: { stock: -quantity } },
         { new: true }
       );
 
@@ -145,7 +191,6 @@ router.post("/", requireAuth, async (req, res) => {
       order,
     });
   } catch (error) {
-    // Restore stock if order creation fails
     for (const product of reservedProducts) {
       await Product.updateOne(
         { _id: product.id },
@@ -170,14 +215,48 @@ router.get("/my-orders", requireAuth, async (req, res) => {
   }
 });
 
-// SELLER: GET ORDERS CONTAINING THEIR PRODUCTS
+// SELLER: GET ONLY THEIR OWN PRODUCTS AND FULFILLMENT STATUS
 router.get("/seller", requireAuth, requireSeller, async (req, res) => {
   try {
     const orders = await Order.find({
       "items.seller": req.user.id,
     }).sort({ createdAt: -1 });
 
-    res.json({ orders });
+    const sellerOrders = [];
+
+    for (const order of orders) {
+      ensureSellerFulfillments(order);
+
+      const fulfillment = order.sellerFulfillments.find(
+        (item) => String(item.seller) === String(req.user.id)
+      );
+
+      if (!fulfillment) continue;
+
+      // Save newly created fulfillment records for older orders.
+      if (order.isModified("sellerFulfillments")) {
+        await order.save();
+      }
+
+      const sellerOrder = order.toObject();
+
+      // Hide other sellers' products from this seller.
+      sellerOrder.items = sellerOrder.items.filter(
+        (item) => String(item.seller) === String(req.user.id)
+      );
+
+      sellerOrder.sellerFulfillments =
+        sellerOrder.sellerFulfillments.filter(
+          (item) => String(item.seller) === String(req.user.id)
+        );
+
+      // The seller dashboard sees its own fulfillment status.
+      sellerOrder.status = fulfillment.status;
+
+      sellerOrders.push(sellerOrder);
+    }
+
+    res.json({ orders: sellerOrders });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -203,15 +282,6 @@ router.patch("/:id/status", requireAuth, async (req, res) => {
   try {
     const { status } = req.body;
 
-    const allowedStatuses = [
-      "Pending",
-      "Confirmed",
-      "Processing",
-      "Shipped",
-      "Delivered",
-      "Cancelled",
-    ];
-
     if (!allowedStatuses.includes(status)) {
       return res.status(400).json({ message: "Invalid order status" });
     }
@@ -227,8 +297,25 @@ router.patch("/:id/status", requireAuth, async (req, res) => {
     }
 
     if (req.user.role === "admin") {
+      ensureSellerFulfillments(order);
+
+      // Admin can update the entire order and all seller fulfillments.
       order.status = status;
-    } else if (req.user.role === "seller") {
+
+      order.sellerFulfillments.forEach((fulfillment) => {
+        fulfillment.status = status;
+        fulfillment.updatedAt = new Date();
+      });
+
+      await order.save();
+
+      return res.json({
+        message: "Order status updated successfully",
+        order,
+      });
+    }
+
+    if (req.user.role === "seller") {
       const application = await SellerApplication.findOne({
         owner: req.user.id,
         status: "Approved",
@@ -240,29 +327,50 @@ router.patch("/:id/status", requireAuth, async (req, res) => {
         });
       }
 
-      // Prevent a seller from changing a mixed-seller order
-      const ownsAllItems = order.items.every(
+      const ownsItems = order.items.some(
         (item) => String(item.seller) === String(req.user.id)
       );
 
-      if (!ownsAllItems) {
+      if (!ownsItems) {
         return res.status(403).json({
-          message: "You cannot update this multi-seller order",
+          message: "You cannot update this order",
         });
       }
 
-      order.status = status;
-    } else {
-      return res.status(403).json({
-        message: "You cannot update order status",
+      ensureSellerFulfillments(order);
+
+      const fulfillment = order.sellerFulfillments.find(
+        (item) => String(item.seller) === String(req.user.id)
+      );
+
+      if (!fulfillment) {
+        return res.status(404).json({
+          message: "Your seller order was not found",
+        });
+      }
+
+      // Update only this seller's fulfillment.
+      fulfillment.status = status;
+      fulfillment.updatedAt = new Date();
+
+      // Recalculate the overall status seen by the customer.
+      updateOverallStatus(order);
+
+      await order.save();
+
+      const responseOrder = order.toObject();
+
+      // Return this seller's status to the seller dashboard.
+      responseOrder.status = fulfillment.status;
+
+      return res.json({
+        message: "Your order status updated successfully",
+        order: responseOrder,
       });
     }
 
-    await order.save();
-
-    res.json({
-      message: "Order status updated successfully",
-      order,
+    return res.status(403).json({
+      message: "You cannot update order status",
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
