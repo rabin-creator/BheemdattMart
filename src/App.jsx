@@ -67,8 +67,8 @@ function mapApiOrder(order) {
     customer: {
       name: order.customerName,
       phone: order.phone,
-      address: order.address,
-      area: "Bhimdatta",
+      address: order.address || "Address not provided",
+      area: order.address || "Bhimdatta",
       deliveryMethod: order.deliveryMethod === "Pickup" ? "pickup" : "delivery",
     },
     items: (order.items || []).map((item) => ({
@@ -111,6 +111,7 @@ function App() {
   const [sellerForm, setSellerForm] = useState({ owner: "", shop: "", phone: "", area: "Bhimdatta", description: "" });
   const [adminTab, setAdminTab] = useState("overview");
   const [adminOrderSearch, setAdminOrderSearch] = useState("");
+  const [adminOrderFilter, setAdminOrderFilter] = useState("All");
   const [newCategory, setNewCategory] = useState("");
   const [categoriesList, setCategoriesList] = useState(() => {
     try { return JSON.parse(localStorage.getItem("bheemdatt-categories")) || initialCategories; }
@@ -746,6 +747,12 @@ async function cancelCustomerOrder(orderId) {
   }
 }
   async function updateAdminOrderStatus(orderId, status) {
+    const currentOrder = orders.find((order) => order.orderId === orderId);
+    if (currentOrder?.status === "Cancelled") {
+      alert("Cancelled orders are locked and cannot be reopened.");
+      return;
+    }
+
     const token = localStorage.getItem("bheemdatt-token");
     try {
       const response = await fetch(`${API_URL}/api/orders/${orderId}/status`, {
@@ -785,6 +792,49 @@ async function cancelCustomerOrder(orderId) {
         setAuthUser(null);
       });
   }, []);
+
+  // Load all customer orders from MongoDB for the Admin Dashboard.
+  useEffect(() => {
+    if (!showAdmin || authUser?.role !== "admin") return;
+
+    let cancelled = false;
+
+    async function loadAdminOrders() {
+      const token = localStorage.getItem("bheemdatt-token");
+      if (!token) return;
+
+      try {
+        const response = await fetch(`${API_URL}/api/orders/admin`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Could not load admin orders.");
+        }
+
+        if (!cancelled) {
+          setOrders((data.orders || []).map(mapApiOrder));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Admin order loading failed:", error.message);
+        }
+      }
+    }
+
+    loadAdminOrders();
+
+    const refreshId = window.setInterval(loadAdminOrders, 8000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(refreshId);
+    };
+  }, [showAdmin, authUser]);
 
   // Load real seller applications whenever the Admin Dashboard is opened.
   useEffect(() => {
@@ -1261,13 +1311,21 @@ async function placeOrder(event) {
 
   // ADMIN DASHBOARD
   if (showAdmin && authUser?.role === "admin") {
+    // These figures are calculated from the orders loaded from the admin MongoDB endpoint.
     const customerCount = new Set(orders.map((order) => order.customer?.phone || order.customer?.name).filter(Boolean)).size;
     const approvedSellers = sellers.filter((seller) => seller.status === "Approved").length;
     const pendingSellers = sellers.filter((seller) => seller.status === "Pending").length;
-    const totalRevenue = orders.reduce((sum, order) => sum + Number(order.subtotal || 0), 0);
+    const cancelledOrders = orders.filter((order) => order.status === "Cancelled");
+    const activeOrders = orders.filter((order) => order.status !== "Cancelled" && order.status !== "Delivered");
+    const completedOrders = orders.filter((order) => order.status === "Delivered");
+    const totalRevenue = orders
+      .filter((order) => order.status !== "Cancelled")
+      .reduce((sum, order) => sum + Number(order.subtotal || 0), 0);
     const adminFilteredOrders = orders.filter((order) => {
       const term = adminOrderSearch.toLowerCase();
-      return `${order.orderId} ${order.customer?.name || ""} ${order.customer?.phone || ""}`.toLowerCase().includes(term);
+      const matchesSearch = `${order.orderId} ${order.customer?.name || ""} ${order.customer?.phone || ""} ${order.customer?.address || ""}`.toLowerCase().includes(term);
+      const matchesStatus = adminOrderFilter === "All" || order.status === adminOrderFilter;
+      return matchesSearch && matchesStatus;
     });
 
     return (
@@ -1291,12 +1349,14 @@ async function placeOrder(event) {
               <p className="eyebrow">MARKETPLACE SUMMARY</p><h1>Admin overview</h1>
               <p className="admin-muted">Monitor activity across the BheemdattMart marketplace.</p>
               <div className="admin-stat-grid">
-                <article className="admin-stat"><span>Customers</span><strong>{customerCount}</strong><small>Unique customers from orders</small></article>
+                <article className="admin-stat"><span>Customers with orders</span><strong>{customerCount}</strong><small>Unique customers in MongoDB orders</small></article>
                 <article className="admin-stat"><span>Approved sellers</span><strong>{approvedSellers}</strong><small>{pendingSellers} applications awaiting review</small></article>
-                <article className="admin-stat"><span>Products</span><strong>{products.length}</strong><small>Currently listed</small></article>
-                <article className="admin-stat"><span>Total orders</span><strong>{orders.length}</strong><small>Recorded in this browser</small></article>
-                <article className="admin-stat"><span>Order value</span><strong>Rs. {totalRevenue.toLocaleString("en-IN")}</strong><small>Total value of recorded orders</small></article>
-                <article className="admin-stat"><span>Categories</span><strong>{categoriesList.length}</strong><small>Active marketplace categories</small></article>
+                <article className="admin-stat"><span>Total orders</span><strong>{orders.length}</strong><small>All MongoDB orders, including cancelled</small></article>
+                <article className="admin-stat"><span>Active orders</span><strong>{activeOrders.length}</strong><small>Not cancelled or delivered</small></article>
+                <article className="admin-stat"><span>Cancelled orders</span><strong>{cancelledOrders.length}</strong><small>Excluded from order value</small></article>
+                <article className="admin-stat"><span>Delivered orders</span><strong>{completedOrders.length}</strong><small>Successfully completed</small></article>
+                <article className="admin-stat"><span>Net order value</span><strong>Rs. {totalRevenue.toLocaleString("en-IN")}</strong><small>Non-cancelled order value</small></article>
+                <article className="admin-stat"><span>Products in catalogue</span><strong>{products.length}</strong><small>Current marketplace catalogue list</small></article>
               </div>
               <div className="admin-overview-grid">
                 <section className="admin-panel"><div className="admin-panel-heading"><div><p className="eyebrow">SELLER REQUESTS</p><h2>Needs attention</h2></div><button className="seller-text-button" onClick={() => setAdminTab("sellers")}>Review all →</button></div>
@@ -1327,9 +1387,79 @@ async function placeOrder(event) {
             </>}
 
             {adminTab === "orders" && <>
-              <p className="eyebrow">MARKETPLACE OPERATIONS</p><h1>Order management</h1><p className="admin-muted">Review every customer order and update its fulfilment status.</p>
-              <input className="admin-order-search" value={adminOrderSearch} onChange={(e) => setAdminOrderSearch(e.target.value)} placeholder="Search by order ID, customer or phone..."/>
-              {adminFilteredOrders.length === 0 ? <section className="admin-panel admin-empty">{orders.length ? "No orders match your search." : "No customer orders yet."}</section> : <div className="admin-order-list">{adminFilteredOrders.map((order) => <article className="admin-order-card" key={order.orderId}><div className="admin-order-head"><div><span>ORDER ID</span><strong>{order.orderId}</strong></div><strong>Rs. {Number(order.subtotal || 0).toLocaleString("en-IN")}</strong></div><p><strong>{order.customer?.name || "Customer"}</strong> · {order.customer?.phone || "No phone"}</p><p className="admin-muted">{order.customer?.deliveryMethod === "pickup" ? "Shop pickup" : "Home delivery"} · {order.customer?.area || "Bhimdatta"}</p><div className="admin-order-items">{(order.items || []).map((item) => <span key={`${order.orderId}-${item.id}`}>{item.name} × {item.quantity}</span>)}</div><label className="admin-status-control">Order status<select value={order.status} onChange={(e) => updateAdminOrderStatus(order.orderId, e.target.value)}>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></label><small className="admin-order-date">Placed {new Date(order.createdAt).toLocaleString()}</small></article>)}</div>}
+              <p className="eyebrow">MARKETPLACE OPERATIONS</p>
+              <h1>Order management</h1>
+              <p className="admin-muted">Review every customer order, inspect delivery details and manage order status.</p>
+              <div className="admin-filter-line" style={{ gap: "12px", flexWrap: "wrap" }}>
+                <input
+                  className="admin-order-search"
+                  style={{ flex: "1 1 260px", margin: 0 }}
+                  value={adminOrderSearch}
+                  onChange={(e) => setAdminOrderSearch(e.target.value)}
+                  placeholder="Search order ID, customer, phone or address..."
+                />
+                <select
+                  aria-label="Filter orders by status"
+                  value={adminOrderFilter}
+                  onChange={(e) => setAdminOrderFilter(e.target.value)}
+                  style={{ minWidth: "180px", padding: "12px", borderRadius: "8px", border: "1px solid #d8d8d8", background: "white" }}
+                >
+                  {["All", "Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"].map((status) => (
+                    <option key={status} value={status}>{status === "All" ? "All statuses" : status}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="admin-filter-line">
+                <span>{orders.length} total · {activeOrders.length} active · {cancelledOrders.length} cancelled</span>
+                <button className="seller-text-button" type="button" onClick={() => setAdminOrderFilter("Cancelled")}>Show cancelled orders</button>
+              </div>
+              {adminFilteredOrders.length === 0 ? (
+                <section className="admin-panel admin-empty">{orders.length ? "No orders match your search or status filter." : "No customer orders yet."}</section>
+              ) : (
+                <div className="admin-order-list">
+                  {adminFilteredOrders.map((order) => {
+                    const isCancelled = order.status === "Cancelled";
+                    return (
+                      <article
+                        className="admin-order-card"
+                        key={order.orderId}
+                        style={isCancelled ? { border: "1px solid #d97757", background: "#fff8f5" } : undefined}
+                      >
+                        <div className="admin-order-head">
+                          <div><span>ORDER ID</span><strong>{order.orderId}</strong></div>
+                          <strong>Rs. {Number(order.subtotal || 0).toLocaleString("en-IN")}</strong>
+                        </div>
+                        <p><strong>{order.customer?.name || "Customer"}</strong> · {order.customer?.phone || "No phone"}</p>
+                        <p className="admin-muted">{order.customer?.deliveryMethod === "pickup" ? "Shop pickup" : "Home delivery"}</p>
+                        <div style={{ margin: "10px 0", padding: "12px", borderRadius: "8px", background: "rgba(0,0,0,0.035)" }}>
+                          <strong>Full address</strong>
+                          <p style={{ margin: "5px 0 0" }}>{order.customer?.address || "No address recorded"}</p>
+                        </div>
+                        <div className="admin-order-items">
+                          {(order.items || []).map((item) => (
+                            <span key={`${order.orderId}-${item.id}`}>{item.name} × {item.quantity} · Rs. {Number(item.price || 0).toLocaleString("en-IN")} each</span>
+                          ))}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginTop: "14px" }}>
+                          <strong style={isCancelled ? { color: "#b42318" } : undefined}>
+                            {isCancelled ? "CANCELLED — LOCKED" : `Status: ${order.status}`}
+                          </strong>
+                          {isCancelled ? (
+                            <span style={{ padding: "7px 11px", borderRadius: "999px", background: "#fee4df", color: "#9b251b", fontWeight: 700 }}>Cancelled · Cannot be reopened</span>
+                          ) : (
+                            <label className="admin-status-control">Update status
+                              <select value={order.status} onChange={(e) => updateAdminOrderStatus(order.orderId, e.target.value)}>
+                                {orderStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                              </select>
+                            </label>
+                          )}
+                        </div>
+                        <small className="admin-order-date">Placed {order.createdAt ? new Date(order.createdAt).toLocaleString() : "Date unavailable"}</small>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </>}
           </main>
         </div>
@@ -1454,7 +1584,7 @@ async function placeOrder(event) {
             {sellerTab === "orders" && <>
               <p className="eyebrow">CUSTOMER PURCHASES</p><h1>Manage orders</h1><p className="seller-muted">Update order status. Customers will see the same status in My Orders.</p>
               {orderHistoryLoading && <p>Loading orders...</p>}
-              {orders.length === 0 ? <section className="seller-panel seller-empty">No customer orders yet.</section> : <div className="seller-order-list">{orders.map((order) => <article className="seller-order-card" key={order.orderId}><div className="seller-order-card-head"><div><span>ORDER ID</span><strong>{order.orderId}</strong></div><strong>Rs. {Number(order.subtotal).toLocaleString("en-IN")}</strong></div><p><strong>{order.customer?.name || "Customer"}</strong> · {order.customer?.phone || "No phone"}</p><p className="seller-muted">{order.customer?.deliveryMethod === "pickup" ? "Shop pickup" : "Home delivery"} · {order.customer?.area || "Bhimdatta"}</p><div className="seller-order-items">{(order.items || []).map((item) => <span key={`${order.orderId}-${item.id}`}>{item.name} × {item.quantity}</span>)}</div><label className="seller-status-control">Update status<select value={order.status} onChange={(e) => updateSellerOrderStatus(order.orderId, e.target.value)}>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></label></article>)}</div>}
+              {orders.length === 0 ? <section className="seller-panel seller-empty">No customer orders yet.</section> : <div className="seller-order-list">{orders.map((order) => <article className="seller-order-card" key={order.orderId}><div className="seller-order-card-head"><div><span>ORDER ID</span><strong>{order.orderId}</strong></div><strong>Rs. {Number(order.subtotal).toLocaleString("en-IN")}</strong></div><p><strong>{order.customer?.name || "Customer"}</strong> · {order.customer?.phone || "No phone"}</p><p className="seller-muted">{order.customer?.deliveryMethod === "pickup" ? "Shop pickup" : "Home delivery"} · {order.customer?.address || order.customer?.area || "Address not provided"}</p><div className="seller-order-items">{(order.items || []).map((item) => <span key={`${order.orderId}-${item.id}`}>{item.name} × {item.quantity}</span>)}</div><label className="seller-status-control">Update status<select value={order.status} onChange={(e) => updateSellerOrderStatus(order.orderId, e.target.value)}>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></label></article>)}</div>}
             </>}
           </main>
         </div>
