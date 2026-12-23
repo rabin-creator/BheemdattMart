@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 import Product from "../models/Product.js";
 import SellerApplication from "../models/SellerApplication.js";
 import requireAuth from "../middleware/requireAuth.js";
+import upload from "../middleware/upload.js";
+import cloudinary from "../config/cloudinary.js";
 
 const router = Router();
 
@@ -59,6 +61,50 @@ router.get("/my-products", requireAuth, requireSeller, async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 });
+
+// UPLOAD product image to Cloudinary
+router.post(
+  "/upload-image",
+  requireAuth,
+  requireSeller,
+  upload.single("image"),
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          message: "Please select an image",
+        });
+      }
+
+      const result = await new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            folder: "bheemdattmart/products",
+            resource_type: "image",
+          },
+          (error, uploadedImage) => {
+            if (error) {
+              reject(error);
+            } else {
+              resolve(uploadedImage);
+            }
+          }
+        );
+
+        stream.end(req.file.buffer);
+      });
+
+      res.status(201).json({
+        message: "Image uploaded successfully",
+        imageUrl: result.secure_url,
+      });
+    } catch (error) {
+      res.status(500).json({
+        message: error.message || "Image upload failed",
+      });
+    }
+  }
+);
 
 // ADD product
 router.post("/", requireAuth, requireSeller, async (req, res) => {
