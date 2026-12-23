@@ -715,6 +715,7 @@ async function cancelCustomerOrder(orderId) {
   try {
     setCancellingOrderId(orderId);
 
+    // Cancel the order on the backend.
     const response = await fetch(
       `${API_URL}/api/orders/${orderId}/cancel`,
       {
@@ -731,6 +732,7 @@ async function cancelCustomerOrder(orderId) {
       throw new Error(data.message || "Could not cancel order.");
     }
 
+    // Update the customer's order list.
     setOrders((current) =>
       current.map((order) =>
         order.orderId === orderId
@@ -739,9 +741,62 @@ async function cancelCustomerOrder(orderId) {
       )
     );
 
-    alert("Your order has been cancelled successfully!");
+    // Fetch the latest product stock directly from MongoDB.
+    const productsResponse = await fetch(`${API_URL}/api/products`);
+
+    const productsData = await productsResponse.json();
+
+    if (!productsResponse.ok) {
+      throw new Error(
+        productsData.message || "Order cancelled, but stock refresh failed."
+      );
+    }
+
+    const latestProducts = (productsData.products || []).map((item) => ({
+      id: item._id,
+      name: item.name,
+      description: item.description,
+      category: item.category,
+      price: item.price,
+      oldPrice: item.oldPrice || item.price,
+      image:
+        item.image ||
+        "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=700",
+      shop: item.shopName || "Local Shop",
+      stock: item.stock ?? 0,
+    }));
+
+    // Refresh marketplace product stock.
+    setProducts((current) =>
+      current.map((product) => {
+        const latest = latestProducts.find(
+          (item) => String(item.id) === String(product.id)
+        );
+
+        return latest
+          ? { ...product, stock: latest.stock }
+          : product;
+      })
+    );
+
+    // Refresh seller dashboard product stock too.
+    setSellerProducts((current) =>
+      current.map((product) => {
+        const latest = latestProducts.find(
+          (item) => String(item.id) === String(product.id)
+        );
+
+        return latest
+          ? { ...product, stock: latest.stock }
+          : product;
+      })
+    );
+
+    alert(
+      "Order cancelled successfully! Product stock has been refreshed."
+    );
   } catch (error) {
-    alert(error.message);
+    alert(error.message || "Could not cancel the order.");
   } finally {
     setCancellingOrderId(null);
   }
