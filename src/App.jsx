@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import "./App.css";
 
@@ -97,7 +96,6 @@ function App() {
   });
   const [showSeller, setShowSeller] = useState(false);
   const [sellerProducts, setSellerProducts] = useState([]);
-  const [productLoading, setProductLoading] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [authMode, setAuthMode] = useState("signup");
@@ -1114,7 +1112,7 @@ async function placeOrder(event) {
     return (
       <div className="app checkout-page">
         <div className="checkout-container">
-          <button className="checkout-back" type="button" onClick={() => setShowAuth(false)}>← Back to marketplace</button>
+          <button className="checkout-back" type="button" onClick={() => setShowAuth(false)}>â† Back to marketplace</button>
           <p className="eyebrow">YOUR BHEEMDATT MART ACCOUNT</p>
           <h1>{authMode === "signup" ? "Create your account" : "Welcome back"}</h1>
           <p className="seller-muted">Sign in to checkout and view your purchase history.</p>
@@ -1137,7 +1135,7 @@ async function placeOrder(event) {
       <div className="app checkout-page">
         <div className="checkout-container">
           <div className="order-confirmation">
-            <div className="confirmation-icon">✓</div>
+            <div className="confirmation-icon">âœ“</div>
 
             <p className="eyebrow">ORDER SUCCESSFUL</p>
 
@@ -1186,7 +1184,7 @@ async function placeOrder(event) {
             {confirmedOrder.items.map((item) => (
               <div className="confirmation-item" key={item.id}>
                 <span>
-                  {item.name} × {item.quantity}
+                  {item.name} Ã— {item.quantity}
                 </span>
 
                 <strong>
@@ -1243,7 +1241,7 @@ async function placeOrder(event) {
             type="button"
             onClick={() => setShowOrders(false)}
           >
-            ← Back to marketplace
+            â† Back to marketplace
           </button>
 
           <p className="eyebrow">YOUR PURCHASE HISTORY</p>
@@ -1291,7 +1289,7 @@ async function placeOrder(event) {
                             key={status}
                           >
                             <span className="tracking-step-dot">
-                              {isComplete ? "✓" : index + 1}
+                              {isComplete ? "âœ“" : index + 1}
                             </span>
                             <span className="tracking-step-label">{status}</span>
                           </div>
@@ -1303,7 +1301,7 @@ async function placeOrder(event) {
                   <div className="saved-order-items">
                     {order.items.map((item) => (
                       <div className="saved-order-item" key={`${order.orderId}-${item.id}`}>
-                        <span>{item.name} × {item.quantity}</span>
+                        <span>{item.name} Ã— {item.quantity}</span>
                         <strong>Rs. {(item.price * item.quantity).toLocaleString("en-IN")}</strong>
                       </div>
                     ))}
@@ -1346,7 +1344,7 @@ async function placeOrder(event) {
     return (
       <div className="app checkout-page">
         <div className="checkout-container">
-          <button className="checkout-back" type="button" onClick={() => setShowRegister(false)}>← Back to marketplace</button>
+          <button className="checkout-back" type="button" onClick={() => setShowRegister(false)}>â† Back to marketplace</button>
           <p className="eyebrow">JOIN BHEEMDATT MART</p>
           <h1>Register your shop</h1>
           <p className="seller-muted">Submit your shop details. You can list products after Admin approves your application.</p>
@@ -1387,16 +1385,16 @@ async function placeOrder(event) {
       <div className="app admin-page">
         <header className="admin-topbar">
           <a href="#admin" className="logo">BHEEMDATT<span>MART.</span></a>
-          <div className="admin-top-actions"><span className="admin-mode-label">ADMIN CONTROL</span><button className="seller-back-button" onClick={() => setShowAdmin(false)}>← Back to marketplace</button></div>
+          <div className="admin-top-actions"><span className="admin-mode-label">ADMIN CONTROL</span><button className="seller-back-button" onClick={() => setShowAdmin(false)}>â† Back to marketplace</button></div>
         </header>
         <div className="admin-layout">
           <aside className="admin-sidebar">
             <p className="eyebrow">MARKETPLACE CONTROL</p>
             <h2>Admin panel</h2>
-            <button className={adminTab === "overview" ? "admin-nav active" : "admin-nav"} onClick={() => setAdminTab("overview")}>▦ Overview</button>
-            <button className={adminTab === "sellers" ? "admin-nav active" : "admin-nav"} onClick={() => setAdminTab("sellers")}>♙ Seller approval <span>{pendingSellers}</span></button>
-            <button className={adminTab === "categories" ? "admin-nav active" : "admin-nav"} onClick={() => setAdminTab("categories")}>▤ Categories</button>
-            <button className={adminTab === "orders" ? "admin-nav active" : "admin-nav"} onClick={() => setAdminTab("orders")}>▣ Orders <span>{orders.length}</span></button>
+            <button className={adminTab === "overview" ? "admin-nav active" : "admin-nav"} onClick={() => setAdminTab("overview")}>â–¦ Overview</button>
+            <button className={adminTab === "sellers" ? "admin-nav active" : "admin-nav"} onClick={() => setAdminTab("sellers")}>â™™ Seller approval <span>{pendingSellers}</span></button>
+            <button className={adminTab === "categories" ? "admin-nav active" : "admin-nav"} onClick={() => setAdminTab("categories")}>â–¤ Categories</button>
+            <button className={adminTab === "orders" ? "admin-nav active" : "admin-nav"} onClick={() => setAdminTab("orders")}>â–£ Orders <span>{orders.length}</span></button>
           </aside>
 
           <main className="admin-main">
@@ -1414,10 +1412,10 @@ async function placeOrder(event) {
                 <article className="admin-stat"><span>Products in catalogue</span><strong>{products.length}</strong><small>Current marketplace catalogue list</small></article>
               </div>
               <div className="admin-overview-grid">
-                <section className="admin-panel"><div className="admin-panel-heading"><div><p className="eyebrow">SELLER REQUESTS</p><h2>Needs attention</h2></div><button className="seller-text-button" onClick={() => setAdminTab("sellers")}>Review all →</button></div>
-                  {pendingSellers === 0 ? <p className="admin-empty">No pending seller applications.</p> : sellers.filter((seller) => seller.status === "Pending").map((seller) => <div className="admin-mini-row" key={seller.id}><div><strong>{seller.shop}</strong><span>{seller.owner} · {seller.area}</span></div><span className="admin-pending-pill">Pending</span></div>)}
+                <section className="admin-panel"><div className="admin-panel-heading"><div><p className="eyebrow">SELLER REQUESTS</p><h2>Needs attention</h2></div><button className="seller-text-button" onClick={() => setAdminTab("sellers")}>Review all â†’</button></div>
+                  {pendingSellers === 0 ? <p className="admin-empty">No pending seller applications.</p> : sellers.filter((seller) => seller.status === "Pending").map((seller) => <div className="admin-mini-row" key={seller.id}><div><strong>{seller.shop}</strong><span>{seller.owner} Â· {seller.area}</span></div><span className="admin-pending-pill">Pending</span></div>)}
                 </section>
-                <section className="admin-panel"><div className="admin-panel-heading"><div><p className="eyebrow">LATEST ACTIVITY</p><h2>Recent orders</h2></div><button className="seller-text-button" onClick={() => setAdminTab("orders")}>View all →</button></div>
+                <section className="admin-panel"><div className="admin-panel-heading"><div><p className="eyebrow">LATEST ACTIVITY</p><h2>Recent orders</h2></div><button className="seller-text-button" onClick={() => setAdminTab("orders")}>View all â†’</button></div>
                   {orders.length === 0 ? <p className="admin-empty">No orders recorded yet.</p> : orders.slice(0, 4).map((order) => <div className="admin-mini-row" key={order.orderId}><div><strong>{order.orderId}</strong><span>{order.customer?.name || "Customer"}</span></div><strong>Rs. {Number(order.subtotal || 0).toLocaleString("en-IN")}</strong></div>)}
                 </section>
               </div>
@@ -1425,18 +1423,18 @@ async function placeOrder(event) {
 
             {adminTab === "sellers" && <>
               <p className="eyebrow">SELLER ONBOARDING</p><h1>Seller applications</h1><p className="admin-muted">Review applications and approve or reject shops before they join the marketplace.</p>
-              <div className="admin-filter-line"><span>{pendingSellers} pending · {approvedSellers} approved</span><button className="seller-text-button" type="button" onClick={loadSellerApplications}>Refresh applications ↻</button></div>
+              <div className="admin-filter-line"><span>{pendingSellers} pending Â· {approvedSellers} approved</span><button className="seller-text-button" type="button" onClick={loadSellerApplications}>Refresh applications â†»</button></div>
               {sellerLoading && <p className="admin-muted">Loading seller applications...</p>}
               {sellerError && <p className="admin-note">{sellerError}</p>}
               <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Shop / Owner</th><th>Contact</th><th>Area</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-                {!sellerLoading && sellers.length === 0 ? <tr><td colSpan="5">No seller applications found.</td></tr> : sellers.map((seller) => <tr key={seller.id}><td><strong>{seller.shop}</strong><small>{seller.owner}{seller.description ? ` · ${seller.description}` : ""}</small></td><td>{seller.phone}</td><td>{seller.area}</td><td><span className={`admin-status ${seller.status.toLowerCase()}`}>{seller.status}</span></td><td><div className="admin-actions">{seller.status !== "Approved" && <button className="admin-approve" onClick={() => updateSellerApproval(seller.id, "Approved")}>Approve</button>}{seller.status !== "Rejected" && <button className="admin-reject" onClick={() => updateSellerApproval(seller.id, "Rejected")}>Reject</button>}</div></td></tr>)}
+                {!sellerLoading && sellers.length === 0 ? <tr><td colSpan="5">No seller applications found.</td></tr> : sellers.map((seller) => <tr key={seller.id}><td><strong>{seller.shop}</strong><small>{seller.owner}{seller.description ? ` Â· ${seller.description}` : ""}</small></td><td>{seller.phone}</td><td>{seller.area}</td><td><span className={`admin-status ${seller.status.toLowerCase()}`}>{seller.status}</span></td><td><div className="admin-actions">{seller.status !== "Approved" && <button className="admin-approve" onClick={() => updateSellerApproval(seller.id, "Approved")}>Approve</button>}{seller.status !== "Rejected" && <button className="admin-reject" onClick={() => updateSellerApproval(seller.id, "Rejected")}>Reject</button>}</div></td></tr>)}
               </tbody></table></div>
               <p className="admin-note">Applications submitted through Register your shop are stored in MongoDB. Approve or reject each application here.</p>
             </>}
 
             {adminTab === "categories" && <>
               <p className="eyebrow">PRODUCT ORGANISATION</p><h1>Category management</h1><p className="admin-muted">Create and maintain the categories customers use to browse products.</p>
-              <form className="admin-add-category" onSubmit={addCategory}><input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="Enter a category name" maxLength="35" required/><button className="admin-approve" type="submit">＋ Add category</button></form>
+              <form className="admin-add-category" onSubmit={addCategory}><input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="Enter a category name" maxLength="35" required/><button className="admin-approve" type="submit">ï¼‹ Add category</button></form>
               <div className="admin-category-list">{categoriesList.map((item) => <article className="admin-category-row" key={item}><div><strong>{item}</strong><span>{products.filter((product) => product.category === item).length} products</span></div><div className="admin-actions"><button className="admin-reset" onClick={() => renameCategory(item)}>Edit name</button><button className="admin-reject" onClick={() => removeCategory(item)}>Delete</button></div></article>)}</div>
               <p className="admin-note">When you rename a category, existing products are updated automatically. A category cannot be deleted while products still use it.</p>
             </>}
@@ -1465,7 +1463,7 @@ async function placeOrder(event) {
                 </select>
               </div>
               <div className="admin-filter-line">
-                <span>{orders.length} total · {activeOrders.length} active · {cancelledOrders.length} cancelled</span>
+                <span>{orders.length} total Â· {activeOrders.length} active Â· {cancelledOrders.length} cancelled</span>
                 <button className="seller-text-button" type="button" onClick={() => setAdminOrderFilter("Cancelled")}>Show cancelled orders</button>
               </div>
               {adminFilteredOrders.length === 0 ? (
@@ -1484,7 +1482,7 @@ async function placeOrder(event) {
                           <div><span>ORDER ID</span><strong>{order.orderId}</strong></div>
                           <strong>Rs. {Number(order.subtotal || 0).toLocaleString("en-IN")}</strong>
                         </div>
-                        <p><strong>{order.customer?.name || "Customer"}</strong> · {order.customer?.phone || "No phone"}</p>
+                        <p><strong>{order.customer?.name || "Customer"}</strong> Â· {order.customer?.phone || "No phone"}</p>
                         <p className="admin-muted">{order.customer?.deliveryMethod === "pickup" ? "Shop pickup" : "Home delivery"}</p>
                         <div style={{ margin: "10px 0", padding: "12px", borderRadius: "8px", background: "rgba(0,0,0,0.035)" }}>
                           <strong>Full address</strong>
@@ -1492,15 +1490,15 @@ async function placeOrder(event) {
                         </div>
                         <div className="admin-order-items">
                           {(order.items || []).map((item) => (
-                            <span key={`${order.orderId}-${item.id}`}>{item.name} × {item.quantity} · Rs. {Number(item.price || 0).toLocaleString("en-IN")} each</span>
+                            <span key={`${order.orderId}-${item.id}`}>{item.name} Ã— {item.quantity} Â· Rs. {Number(item.price || 0).toLocaleString("en-IN")} each</span>
                           ))}
                         </div>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginTop: "14px" }}>
                           <strong style={isCancelled ? { color: "#b42318" } : undefined}>
-                            {isCancelled ? "CANCELLED — LOCKED" : `Status: ${order.status}`}
+                            {isCancelled ? "CANCELLED â€” LOCKED" : `Status: ${order.status}`}
                           </strong>
                           {isCancelled ? (
-                            <span style={{ padding: "7px 11px", borderRadius: "999px", background: "#fee4df", color: "#9b251b", fontWeight: 700 }}>Cancelled · Cannot be reopened</span>
+                            <span style={{ padding: "7px 11px", borderRadius: "999px", background: "#fee4df", color: "#9b251b", fontWeight: 700 }}>Cancelled Â· Cannot be reopened</span>
                           ) : (
                             <label className="admin-status-control">Update status
                               <select value={order.status} onChange={(e) => updateAdminOrderStatus(order.orderId, e.target.value)}>
@@ -1532,7 +1530,7 @@ async function placeOrder(event) {
       <div className="app seller-page">
         <header className="seller-topbar">
           <a href="#seller" className="logo">BHEEMDATT<span>MART.</span></a>
-          <div><span className="seller-mode-label">SELLER PANEL</span><button className="seller-back-button" onClick={() => { cancelEditProduct(); setShowSeller(false); }}>← Back to marketplace</button></div>
+          <div><span className="seller-mode-label">SELLER PANEL</span><button className="seller-back-button" onClick={() => { cancelEditProduct(); setShowSeller(false); }}>â† Back to marketplace</button></div>
         </header>
         <div className="seller-layout">
           <aside className="seller-sidebar">
@@ -1540,7 +1538,7 @@ async function placeOrder(event) {
             <h2>Seller dashboard</h2>
             <button className={sellerTab === "overview" ? "seller-nav active" : "seller-nav"} onClick={() => { cancelEditProduct(); setSellerTab("overview"); }}>Overview</button>
             <button className={sellerTab === "products" ? "seller-nav active" : "seller-nav"} onClick={() => { cancelEditProduct(); setSellerTab("products"); }}>Products ({sellerProducts.length})</button>
-            <button className={sellerTab === "add" ? "seller-nav active" : "seller-nav"} onClick={() => { cancelEditProduct(); setSellerTab("add"); }}>＋ Add product</button>
+            <button className={sellerTab === "add" ? "seller-nav active" : "seller-nav"} onClick={() => { cancelEditProduct(); setSellerTab("add"); }}>ï¼‹ Add product</button>
             <button className={sellerTab === "orders" ? "seller-nav active" : "seller-nav"} onClick={() => { cancelEditProduct(); setSellerTab("orders"); }}>Orders ({orders.length})</button>
           </aside>
           <main className="seller-main">
@@ -1552,7 +1550,7 @@ async function placeOrder(event) {
                 <article className="seller-stat"><span>Products</span><strong>{sellerProducts.length}</strong><small>Saved in MongoDB</small></article>
                 <article className="seller-stat"><span>Pending orders</span><strong>{pendingOrders}</strong><small>Not yet delivered</small></article>
               </div>
-              <section className="seller-panel"><div className="seller-panel-heading"><div><p className="eyebrow">LATEST ACTIVITY</p><h2>Recent orders</h2></div><button className="seller-text-button" onClick={() => setSellerTab("orders")}>View all →</button></div>
+              <section className="seller-panel"><div className="seller-panel-heading"><div><p className="eyebrow">LATEST ACTIVITY</p><h2>Recent orders</h2></div><button className="seller-text-button" onClick={() => setSellerTab("orders")}>View all â†’</button></div>
                 {orders.length === 0 ? <p className="seller-empty">No orders yet. Customer orders will appear here.</p> : orders.slice(0, 5).map((order) => <div className="seller-order-row" key={order.orderId}><div><strong>{order.orderId}</strong><span>{order.customer?.name || "Customer"}</span></div><span className="seller-status-pill">{order.status}</span><strong>Rs. {Number(order.subtotal).toLocaleString("en-IN")}</strong></div>)}
               </section>
               <p className="seller-note">Your product listings are saved in MongoDB. Order management will be connected separately.</p>
@@ -1565,7 +1563,7 @@ async function placeOrder(event) {
                   <h1>Manage products</h1>
                   <p className="seller-muted">Edit product details or remove a listing from your shop.</p>
                 </div>
-                <button className="seller-primary-button" type="button" onClick={() => { cancelEditProduct(); setSellerTab("add"); }}>＋ Add product</button>
+                <button className="seller-primary-button" type="button" onClick={() => { cancelEditProduct(); setSellerTab("add"); }}>ï¼‹ Add product</button>
               </div>
 
               <div className="seller-product-list">
@@ -1574,8 +1572,8 @@ async function placeOrder(event) {
                     <img src={product.image} alt={product.name}/>
                     <div className="seller-product-info">
                       <strong>{product.name}</strong>
-                      <span>{product.category} · {product.shop}</span>
-                      <span>Price: Rs. {Number(product.price).toLocaleString("en-IN")} · Stock: {product.stock ?? 0}</span>
+                      <span>{product.category} Â· {product.shop}</span>
+                      <span>Price: Rs. {Number(product.price).toLocaleString("en-IN")} Â· Stock: {product.stock ?? 0}</span>
                     </div>
                     <div className="admin-actions">
                       <button className="seller-primary-button" type="button" onClick={() => startEditProduct(product)}>Edit</button>
@@ -1639,7 +1637,7 @@ async function placeOrder(event) {
             {sellerTab === "orders" && <>
               <p className="eyebrow">CUSTOMER PURCHASES</p><h1>Manage orders</h1><p className="seller-muted">Update order status. Customers will see the same status in My Orders.</p>
               {orderHistoryLoading && <p>Loading orders...</p>}
-              {orders.length === 0 ? <section className="seller-panel seller-empty">No customer orders yet.</section> : <div className="seller-order-list">{orders.map((order) => <article className="seller-order-card" key={order.orderId}><div className="seller-order-card-head"><div><span>ORDER ID</span><strong>{order.orderId}</strong></div><strong>Rs. {Number(order.subtotal).toLocaleString("en-IN")}</strong></div><p><strong>{order.customer?.name || "Customer"}</strong> · {order.customer?.phone || "No phone"}</p><p className="seller-muted">{order.customer?.deliveryMethod === "pickup" ? "Shop pickup" : "Home delivery"} · {order.customer?.address || order.customer?.area || "Address not provided"}</p><div className="seller-order-items">{(order.items || []).map((item) => <span key={`${order.orderId}-${item.id}`}>{item.name} × {item.quantity}</span>)}</div><label className="seller-status-control">Update status<select value={order.status} onChange={(e) => updateSellerOrderStatus(order.orderId, e.target.value)}>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></label></article>)}</div>}
+              {orders.length === 0 ? <section className="seller-panel seller-empty">No customer orders yet.</section> : <div className="seller-order-list">{orders.map((order) => <article className="seller-order-card" key={order.orderId}><div className="seller-order-card-head"><div><span>ORDER ID</span><strong>{order.orderId}</strong></div><strong>Rs. {Number(order.subtotal).toLocaleString("en-IN")}</strong></div><p><strong>{order.customer?.name || "Customer"}</strong> Â· {order.customer?.phone || "No phone"}</p><p className="seller-muted">{order.customer?.deliveryMethod === "pickup" ? "Shop pickup" : "Home delivery"} Â· {order.customer?.address || order.customer?.area || "Address not provided"}</p><div className="seller-order-items">{(order.items || []).map((item) => <span key={`${order.orderId}-${item.id}`}>{item.name} Ã— {item.quantity}</span>)}</div><label className="seller-status-control">Update status<select value={order.status} onChange={(e) => updateSellerOrderStatus(order.orderId, e.target.value)}>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></label></article>)}</div>}
             </>}
           </main>
         </div>
@@ -1657,7 +1655,7 @@ async function placeOrder(event) {
             type="button"
             onClick={() => setCheckoutOpen(false)}
           >
-            ← Back to marketplace
+            â† Back to marketplace
           </button>
 
           <p className="eyebrow">COMPLETE YOUR PURCHASE</p>
@@ -1832,7 +1830,7 @@ async function placeOrder(event) {
     <div className="app">
       <div className="announcement">
         <span>YOUR CITY. YOUR SHOPS. YOUR MARKETPLACE.</span>
-        <span>Serving Bhimdatta, Nepal ↗</span>
+        <span>Serving Bhimdatta, Nepal â†—</span>
       </div>
 
       <header className="navbar">
@@ -1847,7 +1845,7 @@ async function placeOrder(event) {
           <button className="nav-orders-button" type="button" onClick={() => authUser ? setShowOrders(true) : (setAuthMode("login"), setShowAuth(true))}>
             My Orders ({authUser ? orders.filter((order) => order.customer?.phone === authUser.phone).length : 0})
           </button>
-          {authUser ? <button className="nav-orders-button" type="button" onClick={logoutCustomer}>Hi, {authUser.name.split(" ")[0]} · Log out</button> : <button className="nav-orders-button" type="button" onClick={() => { setAuthMode("signup"); setShowAuth(true); }}>Login / Sign up</button>}
+          {authUser ? <button className="nav-orders-button" type="button" onClick={logoutCustomer}>Hi, {authUser.name.split(" ")[0]} Â· Log out</button> : <button className="nav-orders-button" type="button" onClick={() => { setAuthMode("signup"); setShowAuth(true); }}>Login / Sign up</button>}
           <button className="nav-orders-button" type="button" onClick={() => setShowRegister(true)}>
             Register your shop
           </button>
@@ -1870,7 +1868,7 @@ async function placeOrder(event) {
       <main>
         <section className="hero" id="home">
           <div className="hero-content">
-            <p className="eyebrow">THE LOCAL MARKETPLACE · EST. 2026</p>
+            <p className="eyebrow">THE LOCAL MARKETPLACE Â· EST. 2026</p>
 
             <h1>
               Your city.
@@ -1886,7 +1884,7 @@ async function placeOrder(event) {
             </p>
 
             <a href="#products" className="hero-button">
-              Explore the marketplace <span>↗</span>
+              Explore the marketplace <span>â†—</span>
             </a>
 
             <div className="hero-note">
@@ -1904,7 +1902,7 @@ async function placeOrder(event) {
             <div className="hero-sticker">
               <span>LOCAL</span>
               <strong>LOVE.</strong>
-              <span>SHOP LOCAL ↗</span>
+              <span>SHOP LOCAL â†—</span>
             </div>
 
             <div className="hero-image-caption">
@@ -1931,7 +1929,7 @@ async function placeOrder(event) {
                 onClick={() => setCategory(item)}
               >
                 {item}
-                <span>↗</span>
+                <span>â†—</span>
               </button>
             ))}
           </div>
@@ -2006,7 +2004,7 @@ async function placeOrder(event) {
 
         <p>Supporting local. Connecting everyone.</p>
 
-        <span>© 2026 BheemdattMart</span>
+        <span>Â© 2026 BheemdattMart</span>
       </footer>
 
       {/* SHOPPING BAG DRAWER */}
@@ -2030,13 +2028,13 @@ async function placeOrder(event) {
                 className="cart-close"
                 onClick={() => setCartOpen(false)}
               >
-                ✕
+                âœ•
               </button>
             </div>
 
             {cart.length === 0 ? (
               <div className="cart-empty">
-                <div className="empty-icon">🛍</div>
+                <div className="empty-icon">ðŸ›</div>
                 <h3>Your bag is empty.</h3>
                 <p>Discover something good in our marketplace.</p>
 
@@ -2044,7 +2042,7 @@ async function placeOrder(event) {
                   className="continue-button"
                   onClick={() => setCartOpen(false)}
                 >
-                  Explore products ↗
+                  Explore products â†—
                 </button>
               </div>
             ) : (
@@ -2066,7 +2064,7 @@ async function placeOrder(event) {
                           <button
                             onClick={() => updateQuantity(item.id, -1)}
                           >
-                            −
+                            âˆ’
                           </button>
 
                           <span>{item.quantity}</span>
@@ -2074,7 +2072,6 @@ async function placeOrder(event) {
                           <button
                             onClick={() => updateQuantity(item.id, 1)}
                           >
-                            +
                           </button>
                         </div>
                       </div>
@@ -2103,7 +2100,7 @@ async function placeOrder(event) {
                     className="checkout-button"
                     onClick={openCheckout}
                   >
-                    Continue to checkout ↗
+                    Continue to checkout â†—
                   </button>
                 </div>
               </>
